@@ -11,8 +11,10 @@ It's one self-contained `index.html` file (HTML, CSS and JavaScript together), w
 ## Features
 
 ### 1. My day: weather impact dashboard
-- Six impact cards, each rated Low, Moderate, High or Severe with an hour-by-hour bar chart:
-  rain over the next 24 hours, wind gusts, UV exposure, visibility and fog, temperature swings, and thunderstorm and lightning risk.
+- **Heads up:** official US National Weather Service alerts for your place, with what to do. If a tornado, severe thunderstorm, flash flood or snow squall warning is nearby, the app works out whether that storm is heading your way and about when it could arrive.
+- **Radar:** the last hour, animated, with distance rings and warning areas outlined. Mainland US uses NWS radar; elsewhere uses RainViewer. The colors are chosen to work for color-blind people. Rain or snow in the next 6 hours is shown in 15-minute steps.
+- **Storms and the next 7 days:** heavy rain, snow, ice, strong wind, thunderstorms and extreme heat or cold, picked out of the forecast for any place in the world.
+- Eight impact cards, each with an hour-by-hour chart: rain over the next 24 hours, wind gusts, UV exposure, visibility and fog, temperature swings, thunderstorm and lightning risk, **air quality (AQI)**, and heat and cold.
 - An overall **impact score**, a plain-English summary of your day ("Dry until 3 PM, then rain…"), the **best time to be outside**, and **what to bring**.
 - An animated sky behind the current conditions (rain, snow, stars, lightning, fog).
 
@@ -43,16 +45,21 @@ A 7-day side-by-side outlook, scored for what you plan to do: time outdoors, hik
 | `/` | Search for a place |
 | `L` | Use my location |
 | `U` | Switch °F / °C units |
-| `R` | Refresh the forecast |
+| `R` | Refresh the forecast, alerts and radar |
+| `P` | Play or pause the radar |
+| `F` | Big radar on or off |
 | `←` `→` | Move through the hours on the timeline |
 | `?` | Help |
-| `Esc` | Close help or suggestions |
+| `Esc` | Close help, the big radar or suggestions |
 
 It works on desktop, tablet and phone. If your device has **Reduce motion** turned on, the animations stop.
 
 ## Data
 
 - Forecasts and place search: [Open-Meteo](https://open-meteo.com/) (free, no key, CC BY 4.0)
+- Air quality: the Copernicus CAMS model, through Open-Meteo. It is an estimate, so smoke close to you can be worse than shown.
+- Official alerts: the US [National Weather Service](https://www.weather.gov/) (US only), checked every 5 minutes while the page is open. The page can't alert you when it is closed, so keep emergency alerts on in your phone.
+- Radar: NWS NEXRAD through the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/), and [RainViewer](https://www.rainviewer.com/)
 - Driving routes: the public [OSRM](https://project-osrm.org/) server, with © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
 - Map tiles: © OpenStreetMap contributors
 - Place names for "Use my location": BigDataCloud
