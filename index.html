@@ -629,7 +629,7 @@ footer a{color:var(--muted)}
       <tr><td>Click a bar</td><td>In "Best time to leave", picks that departure time</td></tr>
     </table>
     <h3>Alerts, radar and air quality</h3>
-    <p><b>Warning</b> means it is happening or about to. <b>Watch</b> means it is possible, so get ready. <b>Advisory</b> means it is expected but less serious. Official alerts cover the US only. They are checked every 5 minutes while this page is open; the page can't alert you when it is closed, so keep emergency alerts turned on in your phone.</p>
+    <p><b>Warning</b> means dangerous weather is happening, about to, or expected. <b>Watch</b> means it is possible, so get ready. <b>Advisory</b> means it is expected but less serious. Official alerts cover the US only. They are checked every 5 minutes while this page is open; the page can't alert you when it is closed, so keep emergency alerts turned on in your phone.</p>
     <p>Radar shows the last hour. White outlines are active tornado, severe thunderstorm, flash flood and snow squall warnings. "Heading your way" times assume a storm keeps its speed and direction, which storms often don't.</p>
     <p><b>AQI</b> (Air Quality Index) runs from 0 to 500; lower is better, and over 100 starts to affect sensitive people. These values come from a computer model, so smoke close to you can be worse than shown.</p>
     <h3>Data and privacy</h3>
@@ -985,6 +985,16 @@ function analyze(hrs) {
     series: n24.map(h => h.code >= 95 ? 3000 : h.cape), thr: [300, 1000, 2500] };
   out.air = analyzeAir(n24);
   out.feel = analyzeFeel(n24);
+  const now = Date.now() / 1000;
+  Object.entries({ rain: ["rain", "snow"], wind: ["wind"], vis: ["fog"], storm: ["thunder"], feel: ["heat", "cold"], air: ["air"] }).forEach(([k, ks]) => {
+    const a = alertFor(ks, now, now + 86400), o = out[k]; if (!a) return;
+    o.off = a; if (a.lv > o.lv) { o.lv = a.lv; o.label = "Official alert"; }
+    if (o.slv != null) o.slv = Math.max(o.slv, a.lv);
+    const w = alertWhat(a);
+    o.sub = `<b>${esc(a.event)}:</b> ${esc(w.length > 170 ? w.slice(0, 167).replace(/\s+\S*$/, "") + "…" : w)} <span class="muted">Computer forecast: ${o.sub}</span>`;
+    if (k === "storm") o.big = `Alert<small>official</small>`;
+    o.adv = "The official alert at the top of the page is the one to go by.";
+  });
   return out;
 }
 
@@ -1110,8 +1120,8 @@ function insights(hrs, A) {
   out.push([I.temp, t]);
   if (A.swing.cross && A.swing.cross.temp <= 0) out.push([I.ice, `<b>Freezing from ${tHour(A.swing.cross.t, tz)}.</b> ${A.rain.totalPr > 0.3 ? "Wet roads and sidewalks can turn icy." : "Watch for frost and black ice."}`]);
   if (A.air.peak > 100) out.push(["😷", `<b>Poor air:</b> AQI up to ${Math.round(A.air.peak)}. ${aqiInfo(A.air.peak)[2]}`]);
-  if (A.wind.lv >= 1) out.push([I.wind, `<b>Gusts to ${fW(A.wind.peak.wg)} ${un.w}</b> around ${tHour(A.wind.peak.t, tz)}.`]);
-  if (A.storm.lv >= 1) out.push([I.storm, A.storm.tHrs.length ? `<b>Thunderstorms</b> ${tHour(A.storm.tHrs[0].t, tz)}–${tHour(A.storm.tHrs[A.storm.tHrs.length - 1].t + 3600, tz)}. Head indoors when you hear thunder.` : `<b>A stray thunderstorm</b> can't be ruled out.`]);
+  if (A.wind.lv >= 1) out.push([I.wind, `<b>Gusts to ${fW(A.wind.peak.wg)} ${un.w}</b> around ${tHour(A.wind.peak.t, tz)}.${A.wind.off ? ` The official ${esc(A.wind.off.event)} may expect more: see the top of the page.` : ""}`]);
+  if (A.storm.lv >= 1) out.push([I.storm, A.storm.off ? `<b>${esc(A.storm.off.event)}:</b> an official alert is out. See the top of the page.` : A.storm.tHrs.length ? `<b>Thunderstorms</b> ${tHour(A.storm.tHrs[0].t, tz)}–${tHour(A.storm.tHrs[A.storm.tHrs.length - 1].t + 3600, tz)}. Head indoors when you hear thunder.` : `<b>A stray thunderstorm</b> can't be ruled out.`]);
   if (A.vis.fogHrs.length) out.push([I.fog, `<b>Fog</b> ${tHour(A.vis.fogHrs[0].t, tz)}–${tHour(A.vis.fogHrs[A.vis.fogHrs.length - 1].t + 3600, tz)}. Use low beams and allow extra time.`]);
   if (A.uv.max >= 6) { const u = n24.filter(h => h.uv >= 6); out.push([I.sun, `<b>Strong sun</b> ${tHour(u[0].t, tz)}–${tHour(u[u.length - 1].t + 3600, tz)} (UV ${Math.round(A.uv.max)}). Sunscreen and shade.`]); }
   return out.slice(0, 6);
@@ -1146,7 +1156,7 @@ function bestWindow(hrs) {
   const hs = n24.slice(best.i, best.i + best.L);
   const dry = hs.every(h => h.pr < 0.2 && h.pp < 40);
   const temps = hs.map(h => h.feels);
-  const why = [dry ? "dry" : "least wet", `${fT(Math.min(...temps))}–${fT(Math.max(...temps))}`, Math.max(...hs.map(h => h.wg)) < 30 ? "light wind" : "breezy"].join(", ");
+  const why = [dry ? "dry" : "least wet", [...new Set([fT(Math.min(...temps)), fT(Math.max(...temps))])].join("–"), Math.max(...hs.map(h => h.wg)) < 30 ? "light wind" : "breezy"].join(", ");
   return { from: hs[0].t, to: hs[hs.length - 1].t + 3600, why: best.v < 30 ? why + " (the least bad window)" : why };
 }
 function bring(hrs, A) {
@@ -1600,24 +1610,64 @@ function renderProfile() {
    ===================================================================== */
 const US_CC = ["US", "PR", "VI", "GU", "AS", "MP"];
 const NEAR_KM = 240, HIT_KM = 25;
-const wxTz = () => S.wx?.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
-const tWhen = (ts, tz) => (dayKey(ts, tz) === dayKey(Date.now() / 1000, tz) ? "today" : tDay(ts, tz)) + " " + tHour(ts, tz);
+// Never the last place's time zone: until this place's forecast is in, use the one the alert itself was written in
+const wxTz = iso => {
+  if (S.wx && S.wx.p === S.place) return S.wx.tz;
+  const m = /([+-])(\d\d):00$/.exec(iso || "");
+  return m ? (+m[2] ? `Etc/GMT${m[1] === "-" ? "+" : "-"}${+m[2]}` : "UTC") : Intl.DateTimeFormat().resolvedOptions().timeZone;
+};
+const dayNo = (ts, tz) => { const [m, d, y] = dayKey(ts, tz).split("/"); return Date.UTC(+y, m - 1, +d) / 864e5; };
+// A day and time that can't be misread: "midnight tonight" not "Sat 12 AM", and the date once the weekday could mean two days
+function tWhen(ts, tz) {
+  const [hh, mm] = fmt(ts, tz, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).split(":").map(Number);
+  const mid = hh === 0 && mm === 0, at = mid ? ts - 3600 : ts, off = dayNo(at, tz) - dayNo(Date.now() / 1000, tz);
+  const day = Math.abs(off) > 5 ? `${tDay(at, tz)}, ${tDate(at, tz)}` : tDay(at, tz);
+  if (mid) return "midnight " + (off === 0 ? "tonight" : off === 1 ? "tomorrow night" : off === -1 ? "last night" : day + " night");
+  const clock = hh === 12 && mm === 0 ? "noon" : mm ? tTime(ts, tz) : tHour(ts, tz);
+  return (off === 0 ? "today" : off === 1 ? "tomorrow" : off === -1 ? "yesterday" : day) + (/,/.test(day) && Math.abs(off) > 5 ? " at " : " ") + clock;
+}
+const inText = sec => { const m = Math.round(sec / 60); return m < 60 ? `in ${Math.max(1, m)} min` : m < 2880 ? `in ${Math.round(m / 60)} hour${Math.round(m / 60) === 1 ? "" : "s"}` : `in ${Math.round(m / 1440)} days`; };
+const alertFrom = a => Date.parse(a.onset || a.effective) / 1000;
+// No end time on a coded warning means "until further notice"; "expires" is then only when the message is renewed
+const alertTo = a => a.ends ? Date.parse(a.ends) / 1000 : a.parameters?.VTEC ? Infinity : Date.parse(a.expires) / 1000;
 const samePlace = p => p.lat === S.place.lat && p.lon === S.place.lon;
 
 function alertLevel(a) {
   const w = /Warning|Emergency/.test(a.event);
-  if (/Coastal|Lakeshore|Surf|Rip Current|Beach|Small Craft/.test(a.event)) return w ? 2 : 1;   // matters at the shore, not all over town
+  if (/Coastal|Lakeshore|Surf|Rip Current|Beach|Small Craft|Freeze|Frost/.test(a.event)) return w ? 2 : 1;   // matters at the shore or to plants, not to the whole day
   if (a.severity === "Extreme" || (w && a.severity === "Severe")) return 3;
   return w || a.severity === "Severe" || /Watch$/.test(a.event) ? 2 : 1;
 }
-const alertMeaning = ev => /Warning|Emergency/.test(ev) ? "A <b>warning</b> means it is happening or about to. Act now." :
+const alertMeaning = (ev, on) => /Warning|Emergency/.test(ev) ? (on ? "A <b>warning</b> means it is happening or about to. Act now." : "A <b>warning</b> means dangerous weather is expected. Get ready now, before it starts.") :
   /Watch$/.test(ev) ? "A <b>watch</b> means it is possible. Get ready and keep checking." :
   /Advisory$/.test(ev) ? "An <b>advisory</b> means it is expected and can cause trouble, but is less serious than a warning." : "A notice from the weather service.";
 function alertWhat(a) {
   const d = a.description || "";
   const m = d.match(/\*\s*WHAT\.{2,3}([\s\S]*?)(?=\n\s*\*|\n\s*\n|$)/) || d.match(/HAZARD\.{3}([\s\S]*?)(?=\n\s*\n|\n\s*SOURCE|$)/);
   const t = (m ? m[1] : a.parameters?.NWSheadline?.[0] || a.headline || "").replace(/\s+/g, " ").trim();
-  return t && t === t.toUpperCase() ? cap(t.toLowerCase()) : t;
+  // Headlines in capitals are hard to read: use the first lines of the full text when those are written normally
+  const p = d.split(/\n\s*\n/)[0].replace(/\s+/g, " ").trim();
+  return t === t.toUpperCase() && p && p !== p.toUpperCase() ? p : t;
+}
+
+// Which kind of weather an official alert is about, so it can be matched with the forecast. Official alerts win.
+const KINDS = { wind: /Wind(?! Chill)|Blizzard|Hurricane|Tropical|Typhoon|Winter Storm|Dust Storm/, snow: /Snow|Winter|Blizzard|Ice Storm|Freezing Rain|Sleet/, rain: /^(?!Coastal|Lakeshore).*Flood|Hurricane|Tropical|Typhoon/, thunder: /Thunderstorm|Tornado/, heat: /Heat/, cold: /Cold|Chill|Freeze|Frost/, fog: /Fog|Smoke|Dust/, air: /Air Quality|Smoke/ };
+const isKind = (a, ks) => ks.some(k => KINDS[k].test(a.event));
+const myAlerts = () => S.alerts && samePlace(S.alerts.p) ? S.alerts.list : [];
+const alertFor = (ks, from, to) => myAlerts().find(a => isKind(a, ks) && alertFrom(a) < to && alertTo(a) > from);
+const PART_KIND = { "Snow": "snow", "Freezing rain": "snow", "Heavy rain": "rain", "Strong wind": "wind", "Thunderstorms": "thunder", "Extreme heat": "heat", "Extreme cold": "cold" };
+// Official alerts and forecast storms in one list; a storm an alert already covers is left to the alert
+function allStorms() {
+  const now = Date.now() / 1000;
+  const off = myAlerts().filter(a => a.lv >= 2 && isKind(a, ["wind", "snow", "rain", "thunder", "heat", "cold"])).map(a => ({ off: a, lv: a.lv, from: alertFrom(a), to: alertTo(a), ic: "⚠️", name: esc(a.event) }));
+  return off.concat(S.wx.storms.filter(s => !off.some(o => isKind(o.off, [s.kindTop]) && o.from < s.to && o.to > s.from))).sort((a, b) => Math.max(a.from, now) - Math.max(b.from, now));
+}
+function spanText(s, tz) {
+  const now = Date.now() / 1000, on = s.from < now + 3600 && !(s.off && s.from > now), a = on ? "Now" : cap(tWhen(s.from, tz));
+  if (s.to === Infinity) return `${a}, until further notice`;
+  if (s.open) return on ? "Now, and lasting beyond this 7-day forecast" : `From ${tWhen(s.from, tz)}, lasting beyond this 7-day forecast`;
+  const b = tWhen(s.to, tz), same = !on && dayNo(s.from, tz) === dayNo(s.to, tz) && !/^midnight/.test(tWhen(s.from, tz));
+  return `${a} to ${same ? b.replace(/^(today|tomorrow|\w{3}, \w{3} \d+ at|\w{3}) /, "") : b}`;
 }
 
 /* Where a storm warning is compared with the place, and whether the storm is heading for it.
@@ -1668,11 +1718,11 @@ async function loadAlerts(p) {
   ]);
   if (S.place !== p) return;
   const warn = nr.status === "fulfilled" ? (nr.value.features || []) : prev?.warn || [];
-  const live = f => f.properties.status === "Actual" && Date.parse(f.properties.ends || f.properties.expires || "9999") > Date.now();
+  const live = f => f.properties.status === "Actual" && !(alertTo(f.properties) * 1000 <= Date.now());
   S.alerts = {
     p, warn, state: pt.status === "fulfilled" ? "ok" : p.cc ? "error" : "none", nearOk: nr.status === "fulfilled",
     list: pt.status === "fulfilled" ? (pt.value.features || []).filter(live).map(f => ({ ...f.properties, lv: alertLevel(f.properties) }))
-      .sort((a, b) => b.lv - a.lv || Date.parse(a.onset || a.effective) - Date.parse(b.onset || b.effective)) : prev?.list || [],
+      .sort((a, b) => b.lv - a.lv || Date.parse(a.onset || a.effective) - Date.parse(b.onset || b.effective)) : (prev?.list || []).filter(a => !(alertTo(a) * 1000 <= Date.now())),
     near: warn.filter(live).map(f => trackStorm(f, p)).filter(s => s && s.dist <= NEAR_KM).sort((a, b) => b.hits - a.hits || a.dist - b.dist)
   };
   if (S.wx && S.wx.p === p) renderToday(); else renderHeads();
@@ -1708,7 +1758,7 @@ function findStorms(hours, days = 7) {
     g.parts.sort((a, b) => b.lv - a.lv);
     const uniq = k => [...new Set(g.parts.map(x => x[k]))];
     const names = uniq("name").slice(0, 3).map((n, i) => i ? n.toLowerCase() : n);
-    return { lv: g.lv, from: H[g.s].t, to: H[g.e].t + 3600, ic: g.parts[0].ic, name: names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0], txt: uniq("txt").slice(0, 3).join(", ") };
+    return { lv: g.lv, from: H[g.s].t, to: H[g.e].t + 3600, open: g.e >= H.length - 1, kindTop: PART_KIND[g.parts[0].name], ic: g.parts[0].ic, name: names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0], txt: uniq("txt").slice(0, 3).join(", ") };
   });
 }
 const stormSoon = st => st.from - Date.now() / 1000 > 4 * 86400 ? " Still days away, so the timing and strength can change." : "";
@@ -1721,17 +1771,16 @@ function renderHeads() {
   A.near.filter(s => s.hits && !s.inside).slice(0, 3).forEach(s => out.push(`<div class="alert" style="--lc:${LCOL[3]}"><div class="ah"><span class="ai">⛈️</span><div><b>Storm heading your way: ${esc(s.a.event)}</b>
     <p>${fD(s.dist)} ${un.d} to the ${s.dir}, moving ${s.toDir} at ${fW(s.kmh)} ${un.w}. It could reach you around <b>${tTime(s.eta, tz)}</b> if it holds together.</p></div><span class="pill">On its way</span></div></div>`));
   A.list.forEach(a => {
-    const from = Date.parse(a.onset || a.effective) / 1000, to = Date.parse(a.ends || a.expires) / 1000, on = from <= Date.now() / 1000;
+    const from = alertFrom(a), to = alertTo(a), now = Date.now() / 1000, on = from <= now, z = wxTz(a.onset || a.effective);
     const what = alertWhat(a);
     out.push(`<details class="alert" data-id="${esc(a.id)}" style="--lc:${LCOL[a.lv]}"${open.has(a.id) ? " open" : ""}><summary class="ah"><span class="ai">${a.lv === 3 ? "🛑" : a.lv === 2 ? "⚠️" : "ℹ️"}</span><div><b>${esc(a.event)}</b>
-      <p><b>${on ? "In effect now" : `Starts ${tWhen(from, tz)}`}</b>${isNaN(to) ? "" : `, until ${tWhen(to, tz)}`}.${what ? " " + esc(what.length > 220 ? what.slice(0, 217) + "…" : what) : ""}</p></div><span class="pill">Details</span></summary>
-      <div class="ab"><p>${alertMeaning(a.event)}</p>${a.instruction ? `<h4>What to do</h4><pre>${esc(a.instruction)}</pre>` : ""}<h4>Full text</h4><pre>${esc(a.description || a.headline || "")}</pre><p class="muted">Issued by ${esc(a.senderName || "the National Weather Service")}.</p></div></details>`);
+      <p><b>${on ? "In effect now" : `Starts ${tWhen(from, z)}</b> (${inText(from - now)})<b>`}</b>${isNaN(to) ? "" : to === Infinity ? ", until further notice" : `, ${on ? "until" : "ends"} <b>${tWhen(to, z)}</b>`}.</p>${what ? `<p>${esc(what.length > 220 ? what.slice(0, 217).replace(/\s+\S*$/, "") + "…" : what)}</p>` : ""}</div><span class="pill">Details</span></summary>
+      <div class="ab"><p>${alertMeaning(a.event, on)}</p>${a.instruction ? `<h4>What to do</h4><pre>${esc(a.instruction)}</pre>` : ""}<h4>Full text</h4><pre>${esc(a.description || a.headline || "")}</pre><p class="muted">Issued by ${esc(a.senderName || "the National Weather Service")}.</p></div></details>`);
   });
-  const mine = S.wx && S.wx.p === p, storms = mine ? S.wx.storms : [];
+  const mine = S.wx && S.wx.p === p;
   // The forecast speaks up about big storms that no official alert covers yet
-  const covers = (a, s) => a.lv >= 2 && !/Coastal|Lakeshore|Surf|Avalanche|Air|Fire/.test(a.event) && Date.parse(a.onset || a.effective) / 1000 < s.to && Date.parse(a.ends || a.expires) / 1000 > s.from;
-  storms.filter(s => s.lv >= 2 && !A.list.some(a => covers(a, s))).slice(0, 2).forEach(big => out.push(`<div class="alert" style="--lc:${LCOL[big.lv]}"><div class="ah"><span class="ai">${big.ic}</span><div><b>Heads up: ${big.name.toLowerCase()} in the forecast</b>
-    <p>${big.from < Date.now() / 1000 + 3600 ? "Now" : cap(tWhen(big.from, tz))} until ${tWhen(big.to, tz)}: ${big.txt}.${stormSoon(big)}</p></div><span class="pill">${LEVELS[big.lv]}</span></div></div>`));
+  if (mine) allStorms().filter(s => s.lv >= 2 && !s.off).slice(0, 2).forEach(big => out.push(`<div class="alert" style="--lc:${LCOL[big.lv]}"><div class="ah"><span class="ai">${big.ic}</span><div><b>Heads up: ${big.name.toLowerCase()} in the forecast</b>
+    <p>${spanText(big, tz)}: ${big.txt}.${stormSoon(big)}</p></div><span class="pill">${LEVELS[big.lv]}</span></div></div>`));
   if (A.state === "error") out.push(`<div class="alert quiet" style="--lc:${LCOL[2]}"><div class="ah"><span class="ai">⚠️</span><div><p>Couldn't check for official alerts just now, so there may be one that isn't shown. It will try again in a few minutes, or look at <a href="https://www.weather.gov/" target="_blank" rel="noopener">weather.gov</a>.</p></div></div></div>`);
   else if (!out.length && A.state !== "loading" && mine) out.push(`<div class="alert quiet" style="--lc:#2bff80"><div class="ah"><span class="ai ok">✓</span><div><p>${A.state === "ok" ? `<b>No official weather alerts</b> for ${esc(placeLabel(p))}, and no` : "<b>No</b>"} big storms in the 7-day forecast.${A.state === "none" ? " Official alerts are only available in the US; elsewhere, check your national weather service." : ""}</p></div></div></div>`);
   el.innerHTML = out.join("");
@@ -1741,14 +1790,18 @@ function renderHeads() {
 
 /* ---------- 7-day outlook ---------- */
 function renderWeek() {
-  const wx = S.wx, tz = wx.tz, d = wx.daily, st = wx.storms;
-  $("#weekStorms").innerHTML = st.length ? st.slice(0, 3).map(s => `<div class="wkst" style="--lc:${LCOL[s.lv]}"><span>${s.ic}</span><div><b>${s.name}</b> <span class="pill">${LEVELS[s.lv]}</span><p>${s.from < Date.now() / 1000 + 3600 ? "Now" : cap(tWhen(s.from, tz))} to ${tWhen(s.to, tz)}: ${s.txt}</p></div></div>`).join("") : `<p class="muted" style="margin:0 0 10px">No big storms, extreme heat or extreme cold in the next 7 days.</p>`;
+  const wx = S.wx, tz = wx.tz, d = wx.daily, st = allStorms();
+  $("#weekStorms").innerHTML = st.length ? [...st].sort((a, b) => b.lv - a.lv || a.from - b.from).slice(0, 4).sort((a, b) => a.from - b.from).map(s => `<div class="wkst" style="--lc:${LCOL[s.lv]}"><span>${s.ic}</span><div><b>${s.name}</b> <span class="pill">${LEVELS[s.lv]}</span><p>${spanText(s, tz)}${s.off ? " (official alert, details at the top)" : ": " + s.txt}</p></div></div>`).join("") : `<p class="muted" style="margin:0 0 10px">No big storms, extreme heat or extreme cold in the next 7 days.</p>`;
   const n = Math.min(7, d.time.length), lo = Math.min(...d.temperature_2m_min.slice(0, n)), hi = Math.max(...d.temperature_2m_max.slice(0, n)), r = Math.max(1, hi - lo);
   $("#week").innerHTML = d.time.slice(0, n).map((t, i) => {
     const a = d.temperature_2m_min[i], b = d.temperature_2m_max[i], end = d.time[i + 1] || t + 86400;
-    const s = st.filter(x => x.from < end && x.to > t).reduce((m, x) => Math.max(m, x.lv), 0), pp = d.precipitation_probability_max[i];
-    const wet = d.snowfall_sum[i] >= 0.5 ? `${fS(d.snowfall_sum[i])} ${un.s} snow` : d.precipitation_sum[i] >= 0.2 ? `${fP(d.precipitation_sum[i])} ${un.p}` : "dry";
-    return `<div class="wkrow"${s ? ` style="--lc:${LCOL[s]}"` : ""} title="${esc(condText(d.weather_code[i], 1))}, gusts to ${fW(d.wind_gusts_10m_max[i])} ${un.w}"><b>${i ? tDay(t + 43200, tz) : "Today"}</b>${icon(d.weather_code[i], 1)}<span class="wet">${pp == null ? "" : pp + "% · "}${wet}</span><span class="num muted">${fT(a)}</span><span class="wkbar"><i style="left:${(a - lo) / r * 100}%;right:${(hi - b) / r * 100}%"></i></span><span class="num">${fT(b)}</span></div>`;
+    const s = st.filter(x => x.from < end && x.to > Math.max(t, Date.now() / 1000)).reduce((m, x) => Math.max(m, x.lv), 0);
+    // Today only counts what is still to come, not rain that already fell
+    const left = i ? null : wx.hours.filter(h => h.t > Date.now() / 1000 - 3600 && h.t < end);
+    const pp = left?.length ? Math.max(...left.map(h => h.pp)) : d.precipitation_probability_max[i], code = left?.length ? Math.max(...left.map(h => h.code)) : d.weather_code[i];
+    const pr = left?.length ? sum(left.map(h => h.pr)) : d.precipitation_sum[i], sn = left?.length ? sum(left.map(h => h.snow)) : d.snowfall_sum[i];
+    const wet = sn >= 0.5 ? `${fS(sn)} ${un.s} snow` : pr >= 0.2 ? `${fP(pr)} ${un.p}` : pr > 0 || pp >= 40 ? "a few drops" : "dry";
+    return `<div class="wkrow"${s ? ` style="--lc:${LCOL[s]}"` : ""} title="${esc(condText(code, 1))}, gusts to ${fW(d.wind_gusts_10m_max[i])} ${un.w}"><b>${i ? tDay(t + 43200, tz) : "Today"}</b>${icon(code, 1)}<span class="wet">${pp == null ? "" : pp + "% · "}${wet}</span><span class="num muted">${fT(a)}</span><span class="wkbar"><i style="left:${(a - lo) / r * 100}%;right:${(hi - b) / r * 100}%"></i></span><span class="num">${fT(b)}</span></div>`;
   }).join("");
 }
 
@@ -1763,7 +1816,7 @@ function renderSoon() {
   if (i0 < 0) txt = "<b>No rain or snow expected</b> in the next 6 hours.";
   else {
     let e = i0; for (let i = i0; i < a.length; i++) { if (wet(a[i])) e = i; else if (i - e >= 3) break; }
-    const until = e >= a.length - 2 ? "for the next few hours" : `until about ${tTime(a[e].t + 900, tz)}`;
+    const until = e >= a.length - 2 ? (i0 ? "and it may keep going" : "for the next 6 hours or more") : `until about ${tTime(a[e].t + 900, tz)}`;
     const mins = Math.max(5, Math.round((a[i0].t - now) / 300) * 5);
     txt = i0 === 0 ? `<b>${kind} now</b>, ${until}.` : `<b>${kind} starting around ${tTime(a[i0].t, tz)}</b> (in ${mins < 60 ? mins + " min" : durText(mins * 60)}), ${until}.`;
   }
@@ -1796,7 +1849,7 @@ function analyzeAir(n24) {
   const tz = S.wx.tz, air = S.air && S.air.p === S.place ? S.air : null, v = air?.cur?.us_aqi;
   if (v == null) return { lv: 0, slv: 0, label: "No data", big: "–<small>AQI</small>", sub: "Air quality isn't available right now. It will try again at the next refresh.", adv: "", series: n24.map(() => 0), thr: [51, 101, 151], peak: 0 };
   const now = Math.round(v), [lv, label, adv] = aqiInfo(now);
-  const ser = n24.map(h => air.by.get(h.t) ?? 0), peak = Math.max(now, ...ser), pi = ser.indexOf(peak);
+  const ser = n24.map(h => Math.round(air.by.get(h.t) ?? 0)), peak = Math.max(now, ...ser), pi = ser.indexOf(peak);
   let main = "", b = -1;
   for (const [k, name] of POLLUTANTS) { const s = air.cur["us_aqi_" + k]; if (s != null && s > b) { b = s; main = name; } }
   const [plv, pname] = aqiInfo(peak);
@@ -1902,7 +1955,7 @@ const radar = (() => {
         g += `<polygon points="${pts.map(q => f(q[0]) + "," + f(q[1])).join(" ")}" fill="#fff" fill-opacity=".07" stroke="#fff" stroke-width="2.5"><title>${esc(w.properties.event)}: ${esc(w.properties.areaDesc)}</title></polygon>`; });
     });
     g += `<circle cx="${f(hx)}" cy="${f(hy)}" r="7" fill="#22d3ee" stroke="#0f1216" stroke-width="3"/><text x="${f(hx)}" y="${f(hy + 22)}" text-anchor="middle" class="rl rh">${esc(place.name)}</text>`;
-    svg.innerHTML = g;
+    svg.innerHTML = g; paint();
     const n = S.alerts && S.alerts.p === place ? S.alerts.near : [], hit = n.filter(s => s.hits || s.inside).length;
     $("#radNear").innerHTML = n.length ? `<b>${n.length} storm warning${n.length > 1 ? "s" : ""}</b> within ${fD(NEAR_KM)} ${un.d} (white outlines). ${hit ? "See the top of the page." : `None heading for you. Closest: ${esc(n[0].a.event.toLowerCase())}, ${fD(n[0].dist)} ${un.d} ${n[0].dir}.`}` : "";
   }
